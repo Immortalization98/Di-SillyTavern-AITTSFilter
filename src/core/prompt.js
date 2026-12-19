@@ -195,6 +195,16 @@ export function extractJson(s) {
 }
 
 /**
+ * Whether the answer stops inside its reasoning: it starts with a think tag
+ * that is never closed. Brackets in there (the request numbers its parts as
+ * [1], [2]) are not the answer. A tag merely mentioned later does not count.
+ * @param {string} text  the answer text with finished think blocks removed
+ */
+export function endsInThinking(text) {
+    return /^\s*<(think|thinking|reasoning)>/i.test(text) && !/<\/(think|thinking|reasoning)>/i.test(text);
+}
+
+/**
  * The answer's main text (not its reasoning).
  * @param {unknown} answer  string, or {content, reasoning} from SillyTavern
  * @returns {string}
@@ -240,7 +250,7 @@ export function noJsonError(answer, text) {
 export function parseAnswer(answer, maxId) {
     let s = answerContent(answer);
     s = s.replace(/<(think|thinking|reasoning)>[\s\S]*?<\/\1>/gi, '').replace(/```(?:json)?/gi, '');
-    const json = extractJson(s);
+    const json = endsInThinking(s) ? null : extractJson(s);
     if (!json) {
         throw noJsonError(answer, s);
     }

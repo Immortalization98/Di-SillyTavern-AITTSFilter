@@ -3,7 +3,7 @@
 // it has been checked against the samples and confirmed by the user.
 // Pure module.
 
-import { truncateMiddle, answerContent, noJsonError } from './prompt.js';
+import { truncateMiddle, answerContent, endsInThinking, noJsonError } from './prompt.js';
 import { sanitizeRule, isGenericTagRule } from './scheme-rules.js';
 import { checkRule } from './anchor.js';
 
@@ -111,7 +111,7 @@ function firstJsonObject(s) {
 export function parseAnalysis(answer, samples) {
     let s = answerContent(answer);
     s = s.replace(/<(think|thinking|reasoning)>[\s\S]*?<\/\1>/gi, '').replace(/```(?:json)?/gi, '');
-    const json = firstJsonObject(s);
+    const json = endsInThinking(s) ? null : firstJsonObject(s);
     if (!json) {
         throw noJsonError(answer, s);
     }

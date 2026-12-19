@@ -5,8 +5,8 @@
 
 import { getSettings, saveSettings } from './settings.js';
 import {
-    getSchemes, findScheme, createScheme, deleteScheme, anchorLimit, anchorMaxChars, cardKeyOf, cardName, bind, FEW_SHOT_MAX_CHARS,
-    effectiveRules, addAnchor, updateAnchorLabels, refreshAutoRules,
+    getSchemes, findScheme, createSchemeFor, anchorLimit, anchorMaxChars, cardKeyOf, cardName, FEW_SHOT_MAX_CHARS,
+    effectiveRules, addAnchor, updateAnchorLabels, refreshAutoRules, anchorFor, correctSample,
 } from './scheme.js';
 import { labelAnchor } from './core/anchor.js';
 import { ruleKey, sanitizeRule, describeRule } from './core/scheme-rules.js';
@@ -349,7 +349,7 @@ async function applyFeedback(host, choice) {
         }
         // Ask before changing anything: a full scheme needs a sample to give way.
         let replaceId;
-        const existing = scheme?.anchors.find(a => a.text === text) ?? null;
+        const existing = anchorFor(scheme, text);
         if (choice.anchor && scheme && !existing && scheme.anchors.length >= anchorLimit()) {
             replaceId = await pickAnchorToReplace(scheme);
             if (!replaceId) throw new Error('样例已满，没有选择要替换的一份，所以什么都没有保存');
@@ -360,20 +360,12 @@ async function applyFeedback(host, choice) {
             throw new Error(`这条消息有 ${length} 字，超过了样例原文字数上限 ${anchorMaxChars()} 字，不能存为样例。可以在“格式方案”设置里调高上限，或者不保存规则、只记住这条消息`);
         }
         if (!scheme) {
-            const previous = choice.card ? getSchemes().find(x => x.cards.includes(String(choice.card))) ?? null : null;
-            scheme = createScheme(choice.card ? cardName(choice.card) : '新方案');
-            try {
-                if (choice.card) bind(scheme, 'cards', choice.card);
+            scheme = createSchemeFor(choice.card, (created) => {
                 if (choice.anchor) {
-                    addAnchor(scheme, text, segments, choice.labels);
+                    addAnchor(created, text, segments, choice.labels);
                     anchorAdded = true;
                 }
-            } catch (error) {
-                // Undo: no empty scheme left behind, the card goes back to its scheme.
-                deleteScheme(scheme.id);
-                if (previous && choice.card && findScheme(previous.id)) bind(previous, 'cards', choice.card);
-                throw error;
-            }
+            });
             choice.created?.(scheme.id);
         } else if (choice.anchor) {
             if (existing) {
@@ -418,12 +410,9 @@ async function applyFeedback(host, choice) {
     }
     // The message may also be a sample of the scheme that filtered it, and a
     // sample's labels win over a remembered result: keep that sample in step.
-    const used = outcome.scheme ? findScheme(outcome.scheme.id) : null;
-    const usedAnchor = used && !(touchScheme && choice.anchor && used.id === choice.target) ? used.anchors.find(a => a.text === text) : null;
-    if (used && usedAnchor) {
-        updateAnchorLabels(used, usedAnchor.id, choice.labels);
-    }
-    if (touchScheme || usedAnchor) {
+    const inStep = touchScheme && choice.anchor && outcome.scheme?.id === choice.target;
+    const corrected = !inStep && correctSample(outcome.scheme?.id, text, choice.labels);
+    if (touchScheme || corrected) {
         renderSchemePanel();
     }
     await saveManualResult(text, { message: host.message }, choice.labels);

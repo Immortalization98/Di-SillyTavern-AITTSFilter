@@ -98,6 +98,10 @@ export async function classify(messages, signal) {
     const maxTokens = Math.max(16, Number(s.maxTokens) || DEFAULT_SETTINGS.maxTokens);
     const t = withTimeout(signal, timeoutMs);
     try {
+        // Stopped before the request: its abort event is over, so nothing below would notice.
+        if (t.signal.aborted) {
+            throw t.signal.reason ?? new Error('aborted');
+        }
         if (s.source === 'main') {
             // generateRaw cannot be aborted; the timeout only stops waiting for it.
             const abortPromise = new Promise((_, reject) => {

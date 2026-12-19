@@ -13,7 +13,7 @@
 // and the model use as a hint.
 
 /** Bump when the segmentation output changes, so cached results are not reused. */
-export const SEGMENTER_VERSION = 1;
+export const SEGMENTER_VERSION = 2;
 
 /**
  * @typedef {object} Segment
@@ -38,7 +38,9 @@ const INLINE_RE = /【[^【】\n]+】|!\[[^\]\n]*\]\([^)\n]*\)|\[[^[\]\n]+\](?!\
 /**
  * Finds fenced code blocks and HTML comments. Tags inside them are ignored.
  * An unclosed fence runs to the end of the text (as in Markdown); an
- * unclosed comment is treated as plain text.
+ * unclosed comment is treated as plain text. A line such as ```status``` is a
+ * block of its own and does not open a fence; backticks later in a line of
+ * other text are inline code, which is text.
  * @param {string} text
  * @returns {{start:number,end:number,kind:'code'|'comment'}[]}
  */
@@ -59,6 +61,15 @@ function findOpaqueRegions(text) {
         const lineStart = match.index + match[1].length;
         const fence = match[2];
         const openLineEnd = text.indexOf('\n', match.index + match[0].length);
+        const rest = text.slice(match.index + match[0].length, openLineEnd === -1 ? text.length : openLineEnd);
+        if (fence[0] === '`' && rest.includes('`')) {
+            const body = rest.trimEnd();
+            if (body.indexOf('`') === body.length - fence.length && body.endsWith(fence)) {
+                regions.push({ start: lineStart, end: match.index + match[0].length + body.length, kind: 'code' });
+                startRe.lastIndex = match.index + match[0].length + body.length;
+            }
+            continue;
+        }
         let end = text.length;
         if (openLineEnd !== -1) {
             const closeRe = new RegExp(`\\n[ \\t]{0,3}${fence[0] === '`' ? '`' : '~'}{${fence.length},}[ \\t]*(?=\\n|$)`, 'g');

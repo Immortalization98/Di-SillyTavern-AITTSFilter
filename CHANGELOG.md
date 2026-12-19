@@ -1,5 +1,22 @@
 # Changelog / 更新日志
 
+## 1.1.4 — 2026-12-19
+
+- Fixed: a line such as `` ```status``` `` (a code block opened and closed on one line) made the filter skip everything after it, so the story text was silently not read. Only that line is now treated as code.
+  修复：消息里有一行写成 `` ```状态``` ``（同一行开头和结尾都是三个反引号）时，它后面的内容全部被当成代码跳过，正文不出声也没有提示。现在只把这一行当作代码。
+- Fixed: when a thinking model ran out of output while still thinking, a number in its reasoning such as `[1]` could be taken for the answer, and the wrong result was remembered. This now counts as a failed answer, with the hint to raise the max output. The same goes for AI analysis and feedback.
+  修复：思考模型还没想完就用光输出额度时，思考里的编号（比如 `[1]`）会被当成答案，错误结果还会被记住。现在按出错处理，并提示调高“最大输出”。AI 分析和提意见也一样。
+- Fixed: with the main API as the filtering model, stopping at the wrong moment could still send the request, and the automatic narration waited for its answer, without a timeout.
+  修复：用主 API 过滤时，如果停止得不巧，请求仍会发出，自动朗读会一直等它回答，超时也不起作用。
+- Fixed: correcting a message that is a sample of its format scheme had no lasting effect, since the sample's old labels win. The sample is now updated; adding the same text again updates it too instead of making a second copy.
+  修复：消息已经是格式方案的样例时，纠错后“按此朗读并记住”不起作用，因为样例的旧标注优先。现在会同时更新样例；再次加入同一段原文也是更新，不会多出一份。
+- Fixed: when a sample was too long for a new scheme, an empty scheme was left behind and the character card lost its binding. Both are now undone.
+  修复：把超长消息加入“新建方案”失败时，会留下一个空方案，角色卡原来的绑定也会丢失。现在会撤销。
+- Fixed: with "附带样例" on, a sample that replaced an older one could be left out first instead of last when the samples were too long in total.
+  修复：打开“附带样例”、样例总长超限时，替换进来的新样例可能反而最先被舍弃。
+- Remembered results are computed again once after this update. Corrections kept only with "按此朗读并记住" must be made again; samples, schemes and settings are kept.
+  更新后，以前记住的过滤结果会重新计算一次。只用“按此朗读并记住”保存的纠错需要重新做；样例、格式方案和设置都保留。
+
 ## 1.1.3 — 2026-11-16
 
 - Fixed: with a slow speech service, the pieces of a long text could be read out of order. A piece whose speech had not come back after 20 s counted as done, so the next one was handed over; SillyTavern's TTS resets playback for it but does not cancel the request in flight, whose audio then arrived later. Now the next piece follows only once the previous one's speech has come back (waiting up to 100 s); if it never does, the rest is not read and a notice says so. The automatic narration waits the same way before the next message.

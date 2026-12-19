@@ -3,9 +3,9 @@
 
 import { getSettings, saveSettings, buildRuleConfig } from './settings.js';
 import {
-    getSchemes, findScheme, createScheme, deleteScheme, anchorLimit, ANCHOR_LIMIT_MAX,
+    getSchemes, findScheme, createScheme, createSchemeFor, deleteScheme, anchorLimit, ANCHOR_LIMIT_MAX,
     cardKeyOf, cardName, currentPresetKey, presetName, bind, unbind, resolveScheme,
-    effectiveRules, addAnchor, updateAnchorLabels, removeAnchor,
+    effectiveRules, addAnchor, updateAnchorLabels, removeAnchor, anchorFor,
 } from './scheme.js';
 import { labelAnchor, alignBody, compareWithLabels } from './core/anchor.js';
 import { describeRule } from './core/scheme-rules.js';
@@ -167,18 +167,37 @@ export async function chooseSchemeAndAdd(text, segments, labels, message) {
 
     let scheme = findScheme(picked);
     if (!scheme) {
-        scheme = createScheme(card ? cardName(card) : '新方案');
-        if (card) bind(scheme, 'cards', card);
+        scheme = createSchemeFor(card, created => addAnchor(created, text, segments, labels));
+    } else if (!(await addOrUpdateAnchor(scheme, text, segments, labels))) {
+        return;
+    }
+    renderSchemePanel();
+    const open = await c.callGenericPopup(`已加入方案“${escapeHtml(scheme.name)}”。自动规则已更新；要打开方案重新做 AI 分析和回测吗？`, c.POPUP_TYPE.CONFIRM, '', { okButton: '打开方案', cancelButton: '稍后' });
+    if (open === c.POPUP_RESULT.AFFIRMATIVE) openSchemeEditor(scheme);
+}
+
+/**
+ * Adds a sample, asking which one gives way when the scheme is full. A text the
+ * scheme already has is updated instead: a second copy would contradict it.
+ * @param {import('./scheme.js').Scheme} scheme
+ * @param {string} text
+ * @param {import('./core/segmenter.js').Segment[]} segments
+ * @param {Map<number, { skip: boolean, cat?: string }>} labels
+ * @returns {Promise<boolean>} false when the user cancelled
+ */
+async function addOrUpdateAnchor(scheme, text, segments, labels) {
+    const existing = anchorFor(scheme, text);
+    if (existing) {
+        updateAnchorLabels(scheme, existing.id, labels);
+        return true;
     }
     let replaceId;
     if (scheme.anchors.length >= anchorLimit()) {
         replaceId = await pickAnchorToReplace(scheme);
-        if (!replaceId) return;
+        if (!replaceId) return false;
     }
     addAnchor(scheme, text, segments, labels, replaceId);
-    renderSchemePanel();
-    const open = await c.callGenericPopup(`已加入方案“${escapeHtml(scheme.name)}”。自动规则已更新；要打开方案重新做 AI 分析和回测吗？`, c.POPUP_TYPE.CONFIRM, '', { okButton: '打开方案', cancelButton: '稍后' });
-    if (open === c.POPUP_RESULT.AFFIRMATIVE) openSchemeEditor(scheme);
+    return true;
 }
 
 /** @param {import('./scheme.js').Scheme} scheme @returns {Promise<string|undefined>} */
@@ -475,12 +494,7 @@ export async function openSchemeEditor(scheme) {
                         if (aligned.diffs.length && !(await confirmDiffs(aligned.diffs))) return;
                         const labels = await editLabels('检查对齐结果', text, aligned.segments, aligned.labels);
                         if (!labels) return;
-                        let replaceId;
-                        if (scheme.anchors.length >= anchorLimit()) {
-                            replaceId = await pickAnchorToReplace(scheme);
-                            if (!replaceId) return;
-                        }
-                        addAnchor(scheme, text, aligned.segments, labels, replaceId);
+                        if (!(await addOrUpdateAnchor(scheme, text, aligned.segments, labels))) return;
                         root.querySelector('.aitts-add-text').value = '';
                         root.querySelector('.aitts-add-body').value = '';
                         notify('success', '已加入样例');

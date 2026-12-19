@@ -88,6 +88,28 @@ export function createScheme(name) {
     return scheme;
 }
 
+/**
+ * Creates a scheme named after and bound to a card, then fills it. If that
+ * fails, nothing is left behind: the scheme goes and the card returns to the
+ * scheme it was bound to.
+ * @param {string|null} card  avatar file name
+ * @param {(scheme: Scheme) => void} [fill]
+ * @returns {Scheme}
+ */
+export function createSchemeFor(card, fill) {
+    const previous = card ? getSchemes().find(x => x.cards.includes(card)) ?? null : null;
+    const scheme = createScheme(card ? cardName(card) : '新方案');
+    try {
+        if (card) bind(scheme, 'cards', card);
+        fill?.(scheme);
+    } catch (error) {
+        deleteScheme(scheme.id);
+        if (previous && card) bind(previous, 'cards', card);
+        throw error;
+    }
+    return scheme;
+}
+
 /** @param {string} id */
 export function deleteScheme(id) {
     const s = getSettings();
@@ -286,11 +308,36 @@ export function updateAnchorLabels(scheme, anchorId, labels) {
     saveSettings();
 }
 
+/**
+ * Carries a correction over to the sample with this very text, if the scheme
+ * has one: a sample's labels win over a remembered result.
+ * @param {string|undefined} schemeId
+ * @param {string} text
+ * @param {Map<number, { skip: boolean, cat?: string }>} labels
+ * @returns {boolean} whether there was such a sample
+ */
+export function correctSample(schemeId, text, labels) {
+    const scheme = schemeId ? findScheme(schemeId) : null;
+    const anchor = anchorFor(scheme, text);
+    if (!scheme || !anchor) return false;
+    updateAnchorLabels(scheme, anchor.id, labels);
+    return true;
+}
+
 /** @param {Scheme} scheme @param {string} anchorId */
 export function removeAnchor(scheme, anchorId) {
     scheme.anchors = scheme.anchors.filter(a => a.id !== anchorId);
     refreshAutoRules(scheme);
     saveSettings();
+}
+
+/**
+ * Samples by age, newest first. A replaced sample keeps its place in the list,
+ * so the position says nothing about the age.
+ * @param {Scheme} scheme
+ */
+function newestFirst(scheme) {
+    return [...scheme.anchors].reverse().sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
 }
 
 /**
@@ -304,7 +351,7 @@ export function buildExamples(scheme, ruleConfig, opts = {}) {
     const out = [];
     let total = 0;
     // Newest samples first, until the size budget is used up.
-    for (const anchor of [...scheme.anchors].reverse()) {
+    for (const anchor of newestFirst(scheme)) {
         if (anchor.id === opts.excludeAnchorId) continue;
         try {
             const sample = labelAnchor(anchor);
@@ -341,5 +388,5 @@ export function schemeFingerprint(scheme, excludeAnchorId = '') {
  */
 export function anchorFor(scheme, text, excludeAnchorId) {
     if (!scheme) return null;
-    return scheme.anchors.find(a => a.text === text && a.id !== excludeAnchorId) ?? null;
+    return newestFirst(scheme).find(a => a.text === text && a.id !== excludeAnchorId) ?? null;
 }

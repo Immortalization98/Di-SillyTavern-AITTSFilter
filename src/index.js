@@ -7,6 +7,7 @@ import { getSettings, saveSettings, buildRuleConfig, effectivePrompt, SETTINGS_K
 import { DEFAULT_SYSTEM_PROMPT } from './core/prompt.js';
 import { hashString } from './core/hash.js';
 import { filterText, getMessageSource, saveManualResult } from './filter.js';
+import { correctSample } from './scheme.js';
 import { initSchemePanel, renderSchemePanel, chooseSchemeAndAdd, outputFromLabels } from './scheme-ui.js';
 import { checkModelSource } from './llm.js';
 import { cacheCount, cacheClear, cacheDropDatabase } from './cache.js';
@@ -146,6 +147,8 @@ async function openTextPreview(title, text, message, start) {
             });
         },
         saveCorrection: async (labels, outcome) => {
+            // Before remembering the result: its key includes the scheme's rules.
+            if (correctSample(outcome.scheme?.id, text, labels)) renderSchemePanel();
             await saveManualResult(text, { message }, labels);
             return outputFromLabels(text, outcome.segments, labels);
         },

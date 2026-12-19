@@ -6,7 +6,7 @@
 // used until it has been checked here and confirmed by the user.
 // Pure module.
 
-import { truncateMiddle, answerContent, noJsonError, extractJson, MODEL_CATEGORIES } from './prompt.js';
+import { truncateMiddle, answerContent, endsInThinking, noJsonError, extractJson, MODEL_CATEGORIES } from './prompt.js';
 import { sanitizeRule, isGenericTagRule, ruleKey, describeRule, makeSchemeDecider } from './scheme-rules.js';
 
 /** Longest line the model may propose for the format note. */
@@ -156,7 +156,7 @@ function numbersOf(value, max) {
 export function parseFeedback(answer, ids, labels, opts = {}) {
     let s = answerContent(answer);
     s = s.replace(/<(think|thinking|reasoning)>[\s\S]*?<\/\1>/gi, '').replace(/```(?:json)?/gi, '');
-    const json = extractJson(s);
+    const json = endsInThinking(s) ? null : extractJson(s);
     if (!json) {
         throw noJsonError(answer, s);
     }
