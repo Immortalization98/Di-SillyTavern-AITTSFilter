@@ -5,7 +5,7 @@ import { getSettings, saveSettings, buildRuleConfig } from './settings.js';
 import {
     getSchemes, findScheme, createScheme, createSchemeFor, deleteScheme, anchorLimit, ANCHOR_LIMIT_MAX,
     cardKeyOf, cardName, currentPresetKey, presetName, bind, unbind, resolveScheme,
-    effectiveRules, addAnchor, updateAnchorLabels, removeAnchor, anchorFor,
+    effectiveRules, addAnchor, updateAnchorLabels, removeAnchor, anchorFor, adoptAnalysis,
 } from './scheme.js';
 import { labelAnchor, alignBody, compareWithLabels } from './core/anchor.js';
 import { describeRule } from './core/scheme-rules.js';
@@ -507,13 +507,11 @@ export async function openSchemeEditor(scheme) {
                 case 'analyze': await runAnalysis(); return;
                 case 'adopt':
                     if (analysisResult) {
-                        scheme.note = analysisResult.note;
-                        scheme.aiRules = analysisResult.accepted.map(rule => ({ rule, enabled: true }));
-                        scheme.analyzedAt = Date.now();
-                        saveSettings();
+                        const off = adoptAnalysis(scheme, analysisResult);
                         analysis = null;
                         analysisResult = null;
                         toastr.success('已采用；建议点“回测”看看效果', TITLE);
+                        if (off) toastr.warning(`样例在分析之后改过，有 ${off} 条规则没有通过检查，已保存但处于关闭状态`, TITLE);
                     }
                     break;
                 case 'discard': analysis = null; analysisResult = null; break;

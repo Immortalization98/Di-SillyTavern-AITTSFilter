@@ -11,7 +11,7 @@ import { correctSample } from './scheme.js';
 import { initSchemePanel, renderSchemePanel, chooseSchemeAndAdd, outputFromLabels } from './scheme-ui.js';
 import { checkModelSource } from './llm.js';
 import { cacheCount, cacheClear, cacheDropDatabase } from './cache.js';
-import { initSpeaker, checkNativeTts, voiceFor, unlockAudio, speakNow, enqueue, stopAll, trackedSignal, isNativeBusy, queueLength } from './speaker.js';
+import { initSpeaker, checkNativeTts, voiceFor, unlockAudio, speakNow, enqueue, stopAll, trackedSignal, holdQueue, isNativeBusy, queueLength } from './speaker.js';
 import { openPreview, fillPreview, escapeHtml } from './preview.js';
 import { openFeedback } from './feedback.js';
 import { settingsHtml } from './ui.js';
@@ -79,6 +79,8 @@ async function narrateMessage(mesId, button) {
     }
     stopAll();
     const tracked = trackedSignal();
+    // Without this, a new message could start to be read now and be cut off by this one.
+    const release = holdQueue();
     button?.classList.add('aitts-busy');
     manualPending++;
     let counted = true;
@@ -107,6 +109,7 @@ async function narrateMessage(mesId, button) {
         }
     } finally {
         settle();
+        release();
         button?.classList.remove('aitts-busy');
     }
 }

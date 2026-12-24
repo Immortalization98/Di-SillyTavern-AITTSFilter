@@ -28,6 +28,8 @@ let stoppedAt = 0;
 let piecesHintShown = false;
 /** The token of a manual narration still speaking its pieces, or 0. */
 let manualToken = 0;
+/** Manual narrations still being filtered: the automatic queue lets them go first. */
+let holds = 0;
 /**
  * @typedef {{ text: string, voice: string } | null} PreparedJob
  * @typedef {{ prepare: (signal: AbortSignal) => Promise<PreparedJob>, label?: string }} QueueItem
@@ -142,6 +144,8 @@ async function callSpeak(text, voice) {
     const { SlashCommandParser } = SillyTavern.getContext();
     // Call the callback directly: no slash-command parsing, so '|', '{{' and quotes in the text are safe.
     await SlashCommandParser.commands.speak.callback({ voice }, text);
+    // Its speech starts a moment later: until then native only looks idle.
+    lastAudioActivityAt = Date.now();
     return true;
 }
 
@@ -246,6 +250,21 @@ export function enqueue(item) {
     pump();
 }
 
+/**
+ * Keeps the automatic queue from speaking until the returned function is called.
+ * @returns {() => void}
+ */
+export function holdQueue() {
+    holds++;
+    let held = true;
+    return () => {
+        if (held) {
+            held = false;
+            holds--;
+        }
+    };
+}
+
 async function pump() {
     if (pumping) {
         return;
@@ -260,8 +279,9 @@ async function pump() {
                 if (gen !== generation || !job?.text) {
                     continue;
                 }
-                // A long manual narration keeps the stage until its last piece is done.
-                while (manualToken && manualToken === speakToken && gen === generation) {
+                // A manual narration being filtered goes first, and a long one keeps the stage
+                // until its last piece is done.
+                while ((holds > 0 || (manualToken && manualToken === speakToken)) && gen === generation) {
                     await sleep(200);
                 }
                 await waitIdle(gen);

@@ -162,15 +162,12 @@ ${note}`;
 }
 
 /**
- * Extracts the first balanced JSON object or array from a string.
+ * Where the bracket opened at `start` is closed.
  * @param {string} s
- * @returns {string|null}
+ * @param {number} start
+ * @returns {number} the offset after the closing bracket, or -1
  */
-export function extractJson(s) {
-    const start = s.search(/[{[]/);
-    if (start === -1) {
-        return null;
-    }
+function balancedEnd(s, start) {
     const stack = [];
     let inString = false;
     let escaped = false;
@@ -187,11 +184,64 @@ export function extractJson(s) {
         else if (ch === '}' || ch === ']') {
             stack.pop();
             if (stack.length === 0) {
-                return s.slice(start, i + 1);
+                return i + 1;
             }
         }
     }
-    return null;
+    return -1;
+}
+
+/** @param {string} s */
+function isJson(s) {
+    try {
+        JSON.parse(s);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Finds the JSON answer in a text: the first valid object, else an array. The
+ * request numbers its parts as [1], [2], so a single number in brackets is a
+ * mention of a part, unless it ends the text on a line of its own.
+ * @param {string} s
+ * @returns {string|null} may be invalid JSON when an object is there but broken
+ */
+export function extractJson(s) {
+    let list = null;
+    let empty = null;
+    let broken = null; // an answer that is not valid JSON
+    let words = null;  // other text in braces
+    const open = /[{[]/g;
+    let match;
+    while ((match = open.exec(s)) !== null) {
+        const start = match.index;
+        const end = balancedEnd(s, start);
+        if (end === -1) {
+            // An object that breaks off is the answer, cut short; a stray bracket is not.
+            if (/^\{\s*"/.test(s.slice(start))) return null;
+            break;
+        }
+        const found = s.slice(start, end);
+        const valid = isJson(found);
+        open.lastIndex = end;
+        if (match[0] === '{') {
+            if (!valid && /^\{\s*"/.test(found)) broken ??= found;
+            else if (!valid) words ??= found;
+            else if (/^\{\s*\}$/.test(found)) empty ??= found;
+            else return found;
+        } else if (!valid) {
+            // Words in brackets may hold the answer: "[note: {…}]".
+            if (!/^\[\s*[[{"\d-]/.test(found)) open.lastIndex = start + 1;
+        } else if (/^\[\s*\]$/.test(found)) {
+            empty ??= found;
+        } else if (!/^\[\s*\d+\s*\]$/.test(found) || (/(^|\n)[ \t]*$/.test(s.slice(0, start)) && !s.slice(end).trim())) {
+            list ??= found;
+        }
+    }
+    // A broken answer is an error; what was mentioned before it must not stand in for it.
+    return broken ?? list ?? empty ?? words;
 }
 
 /**

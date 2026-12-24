@@ -270,6 +270,34 @@ export function refreshAutoRules(scheme) {
 }
 
 /**
+ * Takes over the result of an AI analysis. It adds to what is there: a note
+ * the model left empty and rules the user confirmed earlier are kept. The
+ * samples may have changed since the analysis, so the rules are checked again.
+ * @param {Scheme} scheme
+ * @param {{ note: string, accepted: import('./core/scheme-rules.js').SchemeRule[] }} result
+ * @returns {number} how many of the adopted rules were switched off by that check
+ */
+export function adoptAnalysis(scheme, result) {
+    if (result.note.trim()) {
+        scheme.note = result.note;
+    }
+    const keyOf = (r) => {
+        const rule = sanitizeRule(r.rule);
+        return rule ? ruleKey(rule) : '';
+    };
+    const adopted = new Set(result.accepted.map(ruleKey));
+    for (const rule of result.accepted) {
+        const known = scheme.aiRules.find(r => keyOf(r) === ruleKey(rule));
+        if (known) known.enabled = true;
+        else scheme.aiRules.push({ rule, enabled: true });
+    }
+    scheme.analyzedAt = Date.now();
+    refreshAutoRules(scheme);
+    saveSettings();
+    return scheme.aiRules.filter(r => adopted.has(keyOf(r)) && !r.enabled).length;
+}
+
+/**
  * Adds or replaces a sample.
  * @param {Scheme} scheme
  * @param {string} text

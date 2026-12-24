@@ -74,3 +74,33 @@ test('stopAll keeps the remaining pieces back', async () => {
     await sleep(2200);
     assert.equal(calls.length, 1);
 });
+
+test('the automatic narration waits while a manual one is still being filtered', async () => {
+    for (let i = 0; i < 6; i++) complete(); // jobs the tests above left in flight
+    calls = [];
+    onSpeak = () => {
+        // Later than the queue looks again (200 ms): it must not take the gap for silence.
+        setTimeout(started, 600);
+        setTimeout(complete, 800);
+    };
+    const release = speaker.holdQueue();
+    speaker.enqueue({ prepare: async () => ({ text: '自动', voice: 'v' }) });
+    await sleep(3000);
+    assert.deepEqual(calls.map(c => c.text), []);
+    await speaker.speakNow('手动', 'v');
+    release();
+    release(); // releasing twice counts once
+    await sleep(500);
+    assert.deepEqual(calls.map(c => c.text), ['手动']);
+    await sleep(3000);
+    assert.deepEqual(calls.map(c => c.text), ['手动', '自动']);
+    // stopAll drops what waits, and a later narration is not held back.
+    const again = speaker.holdQueue();
+    speaker.enqueue({ prepare: async () => ({ text: '丢弃', voice: 'v' }) });
+    await sleep(300);
+    speaker.stopAll();
+    again();
+    speaker.enqueue({ prepare: async () => ({ text: '之后', voice: 'v' }) });
+    await sleep(3000);
+    assert.deepEqual(calls.map(c => c.text), ['手动', '自动', '之后']);
+});

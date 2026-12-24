@@ -1,5 +1,16 @@
 # Changelog / 更新日志
 
+## 1.1.5 — 2026-12-24
+
+- Fixed: when the model wrote about the parts before its answer ("[1] is story text, …"), such a number was taken for the whole answer, so the wrong part was skipped and the result remembered. The answer itself is now used (also for feedback); if there is none, it counts as a failed answer.
+  修复：模型在给出答案前先说明各段内容（比如“[1] 是正文，……”）时，这个编号会被当成答案，结果跳错段落，还会被记住。现在会用真正的答案（提意见也一样）；找不到答案时按出错处理。
+- Fixed: "采用" after the AI analysis cleared your own format note when the model gave none, and replaced all rules confirmed earlier, including those from feedback ("固化"). It now adds to them.
+  修复：AI 分析后点“采用”时，如果模型没有给出格式说明，你自己写的说明会被清空；以前确认过的规则（包括“固化”得来的）也会被整批替换。现在只会补充，不会清掉原有的。
+- Fixed: rules adopted after a sample had been relabelled were not checked against the new labels. They now are, and those that would drop text that is read are switched off.
+  修复：分析之后又改了样例标注再点“采用”，规则没有按新标注重新检查。现在会检查，会误删正文的规则自动关闭并提示。
+- Fixed: a new message arriving while a manual narration was still being filtered could start to be read and then be cut off. The automatic narration now waits for the manual one.
+  修复：手动朗读还在过滤时来了新消息，自动朗读可能抢先开口，随后又被打断。现在自动朗读会等手动的先读。
+
 ## 1.1.4 — 2026-12-19
 
 - Fixed: a line such as `` ```status``` `` (a code block opened and closed on one line) made the filter skip everything after it, so the story text was silently not read. Only that line is now treated as code.

@@ -131,3 +131,54 @@ test('the cache key still covers every filter setting', () => {
     }
     assert.ok(applyRules('| a | b |', segmentText('| a | b |'), rules).size > 0);
 });
+
+test('part numbers mentioned before the answer are not the answer', () => {
+    const want = [[2, 'status']];
+    assert.deepEqual([...parseAnswer('第 [1] 段是正文，[2] 是状态栏。\n{"skip":{"status":[2]}}', 3)], want);
+    assert.deepEqual([...parseAnswer('[1]\n[2]\n{"skip":{"status":[2]}}', 3)], want);
+    assert.deepEqual([...parseAnswer('{{user}} 走进 {酒馆}：{"skip":{"status":[2]}} 第 [1] 段要读', 3)], want);
+    // A number in a sentence alone is no answer; an array is the short form.
+    assert.throws(() => parseAnswer('第 [1] 段是正文，都该读。', 3), /JSON/);
+    assert.deepEqual([...parseAnswer('跳过这些：\n[1, 3]\n', 3)], [[1, 'other'], [3, 'other']]);
+    assert.deepEqual([...parseAnswer('[\n  1,\n  3\n]', 3)], [[1, 'other'], [3, 'other']]);
+    const both = [[1, 'other'], [3, 'other']];
+    assert.deepEqual([...parseAnswer('跳过：[1, 3]。', 3)], both);
+    assert.deepEqual([...parseAnswer('[1]\n是正文\n[1, 3]', 3)], both);
+    assert.deepEqual([...parseAnswer('[1, 3]\n注：[待续', 3)], both);
+    assert.deepEqual([...parseAnswer('[1, 3]\n注：不要输出 {}', 3)], both);
+    assert.deepEqual([...parseAnswer('都读的话是 {}，答案 {"skip":{"status":[2]}}', 3)], want);
+    assert.deepEqual([...parseAnswer('[注：{"skip":{"status":[2]}}]', 3)], want);
+    assert.deepEqual([...parseAnswer('答案：\n[3]', 3)], [[3, 'other']]);
+    assert.equal(parseAnswer('{}', 3).size, 0);
+    // A broken or cut-off answer stays an error.
+    assert.throws(() => parseAnswer('第 [1] 段：{"skip":{"status":[2]', 3), /JSON/);
+    assert.throws(() => parseAnswer('[1, 3] 段不读：{"skip":{"status":[1', 3), /JSON/);
+    assert.throws(() => parseAnswer('第 [1] 段：{"skip":{"status":[2],}}', 3), /JSON/);
+    assert.throws(() => parseAnswer('[1, 3] 段不读：{"skip":{"status":[2],}}', 3), /无法解析/);
+    assert.throws(() => parseAnswer('都读用 {}，答案：{"skip":{"status":[2],}}', 3), /无法解析/);
+    assert.deepEqual([...parseAnswer('例如 {"skip":…}，答案：{"skip":{"status":[2]}}', 3)], want);
+    assert.deepEqual([...parseAnswer('不要输出 []，答案：[1, 3]', 3)], both);
+    assert.equal(parseAnswer('[]', 3).size, 0);
+    assert.throws(() => parseFeedback('第 [1] 段要读', [0, 1], new Map()), /JSON/);
+});
+
+test('adopting an analysis adds to the scheme and checks the rules against the samples as they are now', () => {
+    const text = '📍地点：旧城区\n她推开门。';
+    const scheme = schemes.createScheme('甲');
+    schemes.addAnchor(scheme, text, segmentText(text), new Map([[0, { skip: true, cat: 'status' }], [1, { skip: false, cat: 'read' }]]));
+    const own = { type: 'prefix', value: '📍' };
+    const found = { type: 'prefix', value: '📍地点：' };
+    scheme.note = '自己写的说明';
+    scheme.aiRules = [{ rule: own, enabled: true }];
+    schemes.adoptAnalysis(scheme, { note: '', accepted: [found] });
+    assert.equal(scheme.note, '自己写的说明');
+    assert.deepEqual(scheme.aiRules.map(r => [r.rule.value, r.enabled]), [['📍', true], ['📍地点：', true]]);
+    schemes.adoptAnalysis(scheme, { note: '新说明', accepted: [found] });
+    assert.equal(scheme.note, '新说明');
+    assert.equal(scheme.aiRules.length, 2);
+    // The sample was relabelled between the analysis and the click: the rule would now drop text that is read.
+    schemes.updateAnchorLabels(scheme, scheme.anchors[0].id, new Map([[0, { skip: false, cat: 'read' }], [1, { skip: false, cat: 'read' }]]));
+    const off = schemes.adoptAnalysis(scheme, { note: '', accepted: [found] });
+    assert.equal(off, 1);
+    assert.ok(scheme.aiRules.every(r => !r.enabled && r.invalid));
+});
